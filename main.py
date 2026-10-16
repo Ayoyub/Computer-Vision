@@ -30,6 +30,7 @@ DISPLAY_W, DISPLAY_H = CAM['display_w'], CAM['display_h']
 # ── Radial menu constants (from config) ─────────────────────────────────────────
 MENU_RADIUS      = MENU['radius']
 MENU_ICON_RADIUS = MENU['icon_radius']
+MENU['carousel_sensitivity'] = 1.2  # default sensitivity for wrist-driven rotation
 
 # (label, angle_deg, color_BGR)
 MENU_OPTIONS = [
@@ -178,12 +179,14 @@ _SHAPE_ICON_DRAWERS = {
     "Sphere":  None,  # spécial : wireframe 3D animé
     "Pyramid": None,  # spécial : wireframe 3D animé
     "Cancel":  _draw_quit_icon,
+    "Quit":    _draw_quit_icon,  # Quit application
 }
 
 SHAPE_OPTIONS = [
     ("Sphere",  90,  SHAPES['sphere_color'],  MatrixSphere3D,  80),
     ("Pyramid", 270, SHAPES['pyramid_color'], MatrixPyramid3D, SHAPES['pyramid_radius_initial']),
     ("Cancel",    0, (100, 100, 100), None, 0),
+    ("Quit",    180, (150, 50, 50), None, 0),  # Red-ish color for quit
 ]
 
 # ╔══════════════════════════════════════════════════════════════════════════════╗
@@ -707,10 +710,10 @@ def main():
                     pincement = hand_data[0]['gestes']['pincement']
                     pts = [(int(x * SX), int(y * SY)) for x, y in hand_data[0]['points']]
                     
-                    # Carousel rotation controlled by wrist X position
+                    # Carousel rotation directly mapped to wrist X position
+                    # (no accumulation → no "runaway" rotation when hand is still)
                     wrist_x = pts[0][0]
-                    rot_delta = (wrist_x - DISPLAY_W/2) / (DISPLAY_W/2) * MENU['carousel_sensitivity']
-                    menu_rotation = (menu_rotation + rot_delta) % 360
+                    menu_rotation = (wrist_x - DISPLAY_W/2) / (DISPLAY_W/2) * 180.0
                     
                     hovered_idx = _get_front_option_idx(menu_rotation, MENU_OPTIONS)
 
@@ -820,6 +823,35 @@ def main():
                                   and len(hand_data) >= 2
                                   and hand_data[0]['gestes']['poing']
                                   and hand_data[1]['gestes']['poing'])
+                
+                # ── Two-Hand Pinch-to-Grab Logic ──────────────────────────────
+                # Hand 1: Pinch near shape → grab it
+                # Hand 2: Pinch anywhere → move shape to midpoint between pinch points
+                # (replaces old "fist on shape" grab mechanic)
+                if len(hand_data) >= 2:
+                    h0, h1 = hand_data[0], hand_data[1]
+                    p0_pinch = h0['gestes']['pincement']
+                    p1_pinch = h1['gestes']['pincement']
+                    
+                    # Get pinch positions
+                    pts0 = [(int(x * SX), int(y * SY)) for x, y in h0['points']]
+                    pts1 = [(int(x * SX), int(y * SY)) for x, y in h1['points']]
+                    px0, py0 = pts0[4][0], pts0[4][1]  # thumb tip
+                    px1, py1 = pts1[4][0], pts1[4][1]  # thumb tip
+                    
+                    for shape in shapes:
+                        if shape.locked_hand_id is not None:
+                            continue
+                        # Check if hand 0 is pinching near this shape
+                        if p0_pinch and _dist((px0, py0), (shape.x, shape.y)) < shape.radius * GRAB_RANGE:
+                            shape.pinches.append((px0, py0, False))  # pinch, not fist
+                            shape.locked_hand_id = h0['id']
+                            last_touched_shape = shape
+                        # Check if hand 1 is pinching near this shape
+                        elif p1_pinch and _dist((px1, py1), (shape.x, shape.y)) < shape.radius * GRAB_RANGE:
+                            shape.pinches.append((px1, py1, False))
+                            shape.locked_hand_id = h1['id']
+                            last_touched_shape = shape
 
                 if shape_menu_phase == 0:
                     # ── Double-fist → open shapes spawn menu OR close shapes mode ─────
@@ -861,10 +893,9 @@ def main():
                         pincement = hand_data[0]['gestes']['pincement']
                         pts = [(int(x * SX), int(y * SY)) for x, y in hand_data[0]['points']]
                         
-                        # Carousel rotation
+                        # Direct mapping to wrist X position
                         wrist_x = pts[0][0]
-                        rot_delta = (wrist_x - DISPLAY_W/2) / (DISPLAY_W/2) * MENU['carousel_sensitivity']
-                        shape_menu_rotation = (shape_menu_rotation + rot_delta) % 360
+                        shape_menu_rotation = (wrist_x - DISPLAY_W/2) / (DISPLAY_W/2) * 180.0
                         
                         shape_hovered_idx = _get_front_option_idx(shape_menu_rotation, SHAPE_OPTIONS)
 
