@@ -19,8 +19,8 @@ detection so you can verify the model sees you correctly:
 
 ## Menu — invisible 3D carousel
 
-**Double fist** (both hands closed at once) opens the carousel: the
-options float around a tilted 3D ring, the one nearest your wrist is
+**Single fist double-tap** (close fist → open → close within 0.3s) opens the carousel:
+the options float around a tilted 3D ring, the one nearest your wrist is
 largest and brightest. **Point your wrist** to bring an option to the
 front, **pinch to select**, double fist again to close without
 selecting. The shapes menu uses the same interaction.
@@ -33,7 +33,7 @@ selecting. The shapes menu uses the same interaction.
 | **Glob** | Liquid-metal metaball blob you can push (open hand), attract (fist) and split (pinch). |
 | **Quit** | Exit. |
 
-**Double fist = open carousel / back to the menu** in every mode. `ESC` = menu / quit.
+**Double fist = back to the menu** in every mode. `ESC` = menu / quit.
 
 ### Settings GUI
 ```bash
@@ -62,25 +62,103 @@ uv run python main.py
 
 The MediaPipe model (`hand_landmarker.task`, ~7.5 MB) is downloaded automatically on first launch.
 
-On Linux, `pynput`'s `evdev` backend must compile against Python's headers. If you get a build error about `Python.h`, install the development package and retry:
+## Linux Installation
+
+### Fedora / Nobara / RHEL / CentOS
 ```bash
-# Fedora / Nobara
-sudo dnf install python3-devel
-uv sync
+# System dependencies (MediaPipe, OpenCV, pynput build)
+sudo dnf install python3-devel python3-pip opencv opencv-devel mesa-libGL mesa-libGLU libX11-devel libXrandr-devel libXinerama-devel libXcursor-devel libXi-devel
+
+# Wayland mouse support (optional, for mouse mode)
+sudo dnf install ydotool
+sudo systemctl --user enable --now ydotoold
+# Add uinput rule for ydotool
+echo 'KERNEL=="uinput", MODE="0660", GROUP="input"' | sudo tee /etc/udev/rules.d/99-uinput.rules
+sudo usermod -aG input $USER
+# reboot or re-login to apply group changes
+```
+
+### Ubuntu / Debian / Linux Mint / Pop!_OS
+```bash
+# System dependencies
+sudo apt update
+sudo apt install python3-dev python3-pip python3-venv \
+    libgl1-mesa-glx libglib2.0-0 libsm6 libxext6 libxrender-dev \
+    libgl1-mesa-dev libx11-dev libxrandr-dev libxinerama-dev \
+    libxcursor-dev libxi-dev libglib2.0-dev pkg-config \
+    libopencv-dev python3-opencv
+
+# Wayland mouse support (optional)
+sudo apt install ydotool
+sudo systemctl --user enable --now ydotoold
+echo 'KERNEL=="uinput", MODE="0660", GROUP="input"' | sudo tee /etc/udev/rules.d/99-uinput.rules
+sudo usermod -aG input $USER
+# reboot or re-login
+```
+
+### Arch Linux / Manjaro / EndeavourOS
+```bash
+# System dependencies
+sudo pacman -S python python-pip opencv python-opencv \
+    mesa libglvnd libx11 libxrandr libxinerama libxcursor libxi \
+    libglib2.0 libx11-devel libxrandr-devel libxinerama-devel \
+    libxcursor-devel libxi-devel python3-dev
+
+# AUR for ydotool (Wayland mouse support)
+yay -S ydotool  # or use paru/aura/etc.
+systemctl --user enable --now ydotoold
+echo 'KERNEL=="uinput", MODE="0660", GROUP="input"' | sudo tee /etc/udev/rules.d/99-uinput.rules
+sudo usermod -aG input $USER
+# reboot or re-login
+```
+
+### openSUSE Tumbleweed / Leap
+```bash
+# System dependencies
+sudo zypper install python3-devel python3-pip \
+    Mesa-libGL1 libglib-2_0-0 libX11-6 libXrandr2 libXinerama1 \
+    libXcursor1 libXi6 libSM6 libXext6 libXrender1 \
+    opencv-devel libopencv4_7 python3-opencv
+
+# Wayland mouse support
+sudo zypper install ydotool
+systemctl --user enable --now ydotoold
+echo 'KERNEL=="uinput", MODE="0660", GROUP="input"' | sudo tee /etc/udev/rules.d/99-uinput.rules
+sudo usermod -aG input $USER
+# reboot or re-login
+```
+
+### Alpine Linux
+```bash
+# System dependencies
+apk add python3-dev py3-pip opencv-dev mesa-dev libx11-dev \
+    libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
+    glib-dev pkgconfig
+
+# Note: ydotool not in main repos; use pynput (X11) or compile ydotool manually
+```
+
+### NixOS
+```nix
+# Add to configuration.nix or use nix-shell:
+{ pkgs, ... }:
+{
+  environment.systemPackages = with pkgs; [
+    python3 python3Packages.opencv python3Packages.pynput
+    # For Wayland mouse mode:
+    ydotool
+  ];
+  services.udev.rules = ''
+    KERNEL=="uinput", MODE="0660", GROUP="input"
+  '';
+  systemd.user.services.ydotoold = {
+    enable = true;
+  };
+}
 ```
 
 ### Mouse mode on Wayland
-For native Wayland input, use ydotool instead of pynput:
-```bash
-# Fedora / Nobara
-sudo -S -p '' dnf install ydotool
-sudo -S -p '' udevadm control --reload-rules && sudo -S -p '' udevadm trigger
-sudo -S -p '' bash -c 'echo "KERNEL==\"uinput\", MODE=\"0666\"" > /etc/udev/rules.d/99-uinput.rules'
-# reboot (or re-login), then:
-systemctl --user enable --now ydotoold
-```
-
-The app auto-detects: ydotool → pynput → none (mouse mode disabled gracefully).
+For native Wayland input, use ydotool instead of pynput (see distro-specific commands above). The app auto-detects: ydotool → pynput → none (mouse mode disabled gracefully).
 
 ### Windows
 ```cmd
@@ -90,6 +168,27 @@ uv sync
 uv run python main.py
 ```
 Mouse input uses pynput natively on Windows (no extra setup).
+
+### macOS
+```bash
+# System dependencies (via Homebrew)
+brew install python3 opencv
+
+# Install deps
+uv sync
+
+# Run
+uv run python main.py
+```
+Mouse input uses pynput natively on macOS.
+
+### Permissions (All Linux)
+If you get permission errors accessing the camera or input devices:
+```bash
+# Add user to video and input groups
+sudo usermod -aG video,input $USER
+# reboot or re-login
+```
 
 ## Project layout
 ```
