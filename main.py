@@ -598,6 +598,7 @@ def main():
     menu_cursor_x = None          # wrist position used as the pointing cursor
     menu_cursor_y = None
     menu_double_fist_ctr = [0]    # double-fist counter for opening the menu
+    menu_fist_last_open_time = 0.0  # time when fist last opened (for double-tap detection)
     menu_menu_state = 'idle'      # idle | open | close_requested
 
     # ── Mode shapes ──────────────────────────────────────────────────────────────
@@ -676,9 +677,15 @@ def main():
 
             if menu_phase == 0:
                 if menu_menu_state == 'idle':
-                    if both_fists_now:
-                        menu_double_fist_ctr[0] += 1
-                        if menu_double_fist_ctr[0] >= GESTURE['double_fist_frames']:
+                    if fist_now:
+                        # Fist just closed? Check if it was open before
+                        now_time = time.monotonic()
+                        if now_time - menu_fist_last_open_time < 0.3:  # DOUBLE_TAP_WINDOW
+                            menu_double_fist_ctr[0] += 1
+                        else:
+                            menu_double_fist_ctr[0] = 1  # first tap
+                        menu_fist_last_open_time = now_time
+                        if menu_double_fist_ctr[0] >= 2:
                             menu_cx, menu_cy = DISPLAY_W // 2, DISPLAY_H // 2
                             menu_phase = 1
                             menu_menu_state = 'open'
@@ -687,9 +694,8 @@ def main():
                             menu_rotation_frozen = menu_rotation
                             menu_double_fist_ctr[0] = 0
                     else:
-                        menu_double_fist_ctr[0] = 0
-                        _draw_hint(display)
-                        gest.draw_double_fist_hint(display, menu_double_fist_ctr)
+                        # Fist opened
+                        menu_fist_last_open_time = time.monotonic()
 
                 elif menu_menu_state == 'close_requested':
                     if both_fists_now:
@@ -710,10 +716,12 @@ def main():
                     pincement = hand_data[0]['gestes']['pincement']
                     pts = [(int(x * SX), int(y * SY)) for x, y in hand_data[0]['points']]
                     
-                    # Carousel rotation directly mapped to wrist X position
-                    # (no accumulation → no "runaway" rotation when hand is still)
+                    # Carousel rotation: speed proportional to wrist offset from center
+                    # (no accumulation when hand is still → no "runaway" rotation)
                     wrist_x = pts[0][0]
-                    menu_rotation = (wrist_x - DISPLAY_W/2) / (DISPLAY_W/2) * 180.0
+                    offset = (wrist_x - DISPLAY_W/2) / (DISPLAY_W/2)  # -1 to 1
+                    rotation_speed = offset * 180.0  # degrees per second at full offset
+                    menu_rotation = (menu_rotation + rotation_speed / 30.0) % 360  # approximate per frame at 30fps
                     
                     hovered_idx = _get_front_option_idx(menu_rotation, MENU_OPTIONS)
 
